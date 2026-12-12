@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ky">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="БИРГЕ — Бөлүш. Колдон. Жардамдаш. Буюмдарды ижарага алуу жана бекер берүү.">
+  <meta name="theme-color" content="#E8412F">
+
+  <!-- iOS -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="БИРГЕ">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link rel="manifest" href="manifest.json">
+  <title>БИРГЕ</title>
+
+  <style>
+    html, body { margin: 0; height: 100%; background: #FFF8F0; }
+    #splash { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+              flex-direction: column; background: #FFF8F0; font-family: sans-serif; color: #231A15; }
+    #splash img { width: 96px; height: 96px; border-radius: 22px; }
+    #splash b { margin-top: 14px; font-size: 22px; letter-spacing: 2px; }
+    @media (prefers-color-scheme: dark) { html, body, #splash { background: #16120F; color: #F5EFE6; } }
+  </style>
+
+  <script>
+    // «Орнотуу» (install) баскычы үчүн: Chrome/Edge/Android браузер окуясын сактайбыз
+    window.__birgeEvt = null;
+    window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); window.__birgeEvt = e; });
+    window.addEventListener('appinstalled', function () { window.__birgeEvt = null; });
+    window.birgeCanInstall = function () { return !!window.__birgeEvt; };
+    window.birgeInstall = async function () {
+      if (!window.__birgeEvt) return false;
+      window.__birgeEvt.prompt();
+      var r = await window.__birgeEvt.userChoice;
+      window.__birgeEvt = null;
+      return r.outcome === 'accepted';
+    };
+    window.birgeIsIOS = function () {
+      return /iphone|ipad|ipod/i.test(navigator.userAgent) ||
+        (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    };
+    window.birgeIsAndroid = function () { return /android/i.test(navigator.userAgent); };
+    window.birgeIsStandalone = function () {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    };
+  </script>
+</head>
+<body>
+  <div id="splash"><img src="icons/Icon-192.png" alt=""><b>БИРГЕ</b></div>
+  <script>
+    window.addEventListener('flutter-first-frame', function () {
+      var s = document.getElementById('splash'); if (s) s.remove();
+    });
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>

@@ -1,0 +1,22 @@
+name: birge
+description: БИРГЕ — Бөлүш. Колдон. Жардамдаш.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.5.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  google_fonts: ^6.2.1
+  image_picker: ^1.1.2
+  qr_flutter: ^4.1.0
+  url_launcher: ^6.3.1
+  supabase_flutter: ^2.8.0
+
+dev_dependencies:
+  flutter_lints: ^5.0.0
+
+flutter:
+  uses-material-design: true
