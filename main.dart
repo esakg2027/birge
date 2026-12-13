@@ -179,6 +179,9 @@ const Map<String, String> _ru = {
   'Жарыяны өчүрөсүзбү?': 'Удалить объявление?',
   'Өчүрүү': 'Удалить',
   'Сактоо': 'Сохранить',
+  'Жарыяны оңдоо': 'Редактировать объявление',
+  'Жарыя жаңыртылды': 'Объявление обновлено',
+  'Оңдоо': 'Изменить',
   'Аты-жөнү': 'Имя и фамилия',
   'Телефон номери': 'Номер телефона',
   'Маалыматтар сакталды!': 'Данные сохранены!',
@@ -1810,7 +1813,8 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
   }
 
   // ---------- жарыя кошуу ----------
-  void addListing() {
+  void addListing([Product? edit]) {
+    final isEdit = edit != null;
     final name = TextEditingController();
     final price = TextEditingController();
     final city = TextEditingController(text: userCity);
@@ -1823,12 +1827,24 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
     var group = 4.0;
     Uint8List? photo;
     var busy = false;
+    if (edit != null) {
+      name.text = edit.name;
+      price.text = edit.free ? '' : '${edit.price}';
+      city.text = edit.city;
+      address.text = edit.address;
+      description.text = edit.description;
+      if (categories.contains(edit.category)) selectedCategory = edit.category;
+      if (conditions.contains(edit.condition)) condition = edit.condition;
+      free = edit.free;
+      ashar = edit.ashar;
+      group = edit.need.clamp(2, 10).toDouble();
+    }
     showDialog(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, dialogSet) => AlertDialog(
           backgroundColor: C.card,
-          title: Text(t('Жаңы жарыя'), style: disp(16)),
+          title: Text(t(isEdit ? 'Жарыяны оңдоо' : 'Жаңы жарыя'), style: disp(16)),
           content: SizedBox(
             width: 460,
             child: SingleChildScrollView(
@@ -1846,14 +1862,14 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
                       width: double.infinity,
                       decoration: BoxDecoration(color: C.bg, borderRadius: BorderRadius.circular(20), border: Border.all(color: C.gold.withValues(alpha: .6), width: 1.5)),
                       clipBehavior: Clip.antiAlias,
-                      child: photo == null
+                      child: (photo == null && !(edit != null && (edit.image.isNotEmpty || edit.bytes != null)))
                           ? Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                         Icon(Icons.add_photo_alternate_rounded, size: 44, color: C.accent),
                         const SizedBox(height: 8),
                         Text(t('Сүрөт тандоо'), style: body(14, color: C.accent, w: FontWeight.w800)),
                         Text(t('Галереядан буюмдун сүрөтүн жүктө'), style: body(11.5, color: C.muted)),
                       ])
-                          : Image.memory(photo!, fit: BoxFit.cover, width: double.infinity),
+                          : (photo != null ? Image.memory(photo!, fit: BoxFit.cover, width: double.infinity) : productImage(edit!)),
                     ),
                   ),
                   const SizedBox(height: 14),
@@ -1951,7 +1967,7 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
                       dialogSet(() => busy = true);
                       try {
                         final url = photo == null ? null : await Db.uploadImage('product-images', photo!);
-                        final row = await Db.addProduct({
+                        final data = <String, dynamic>{
                           'name': newName,
                           'price': free ? 0 : priceVal,
                           'city': cityText.isEmpty ? 'Кыргызстан' : cityText,
@@ -1961,7 +1977,32 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
                           'description': descText.isEmpty ? 'Колдонуучу кошкон жарыя.|Объявление пользователя.' : descText,
                           'image_url': url,
                           'need': ashar ? group.round() : 0,
-                        });
+                        };
+                        if (edit != null) {
+                          if (url == null) data.remove('image_url');
+                          await Db.updateProduct(edit.id, data);
+                          if (!mounted) return;
+                          setState(() {
+                            edit.name = newName;
+                            edit.price = free ? 0 : priceVal;
+                            edit.city = data['city'] as String;
+                            edit.address = data['address'] as String;
+                            edit.category = selectedCategory;
+                            edit.condition = condition;
+                            edit.description = data['description'] as String;
+                            edit.free = free;
+                            edit.ashar = ashar;
+                            edit.need = ashar ? group.round() : 0;
+                            if (url != null) {
+                              edit.image = url;
+                              edit.bytes = photo;
+                            }
+                          });
+                          if (dialogContext.mounted) Navigator.pop(dialogContext);
+                          toast(t('Жарыя жаңыртылды'));
+                          return;
+                        }
+                        final row = await Db.addProduct(data);
                         final np = Product.fromRow(row, Db.uid)..bytes = photo;
                         if (!mounted) return;
                         setState(() {
@@ -1980,7 +2021,7 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
                         toast(_errText(e));
                       }
                     },
-              child: Text(t('Жарыялоо'), style: body(13, color: Colors.white, w: FontWeight.w800)),
+              child: Text(t(isEdit ? 'Сактоо' : 'Жарыялоо'), style: body(13, color: Colors.white, w: FontWeight.w800)),
             ),
           ],
         ),
@@ -2828,15 +2869,25 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
             leading: ClipRRect(borderRadius: BorderRadius.circular(12), child: SizedBox(width: 46, height: 46, child: productImage(p))),
             title: Text(p.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: body(13.5, w: FontWeight.w800)),
             subtitle: Text(p.priceText, style: body(11.5, color: C.accent)),
-            trailing: IconButton(
-              icon: const Icon(Icons.delete_outline_rounded, color: C.red),
-              onPressed: () async {
-                if (!await _confirmDelete(p)) return;
-                if (!await _removeProduct(p)) return;
-                setS(() {});
-                toast(t('Жарыя өчүрүлдү'));
-              },
-            ),
+            trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                tooltip: t('Оңдоо'),
+                icon: Icon(Icons.edit_outlined, color: C.teal),
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  addListing(p);
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.delete_outline_rounded, color: C.red),
+                onPressed: () async {
+                  if (!await _confirmDelete(p)) return;
+                  if (!await _removeProduct(p)) return;
+                  setS(() {});
+                  toast(t('Жарыя өчүрүлдү'));
+                },
+              ),
+            ]),
           ),
         ))
             .toList(),

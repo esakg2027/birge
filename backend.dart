@@ -86,6 +86,8 @@ class Db {
 
   static Future<JsonMap> addProduct(JsonMap data) async => await c.from('products').insert({...data, 'owner_id': uid}).select().single();
 
+  static Future<JsonMap> updateProduct(String id, JsonMap data) async => await c.from('products').update(data).eq('id', id).select().single();
+
   static Future<void> deleteProduct(String id) => c.from('products').delete().eq('id', id);
 
   static Future<void> view(String id) async {
