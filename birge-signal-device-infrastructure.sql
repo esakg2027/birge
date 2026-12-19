@@ -157,3 +157,18 @@ begin
 end; $$;
 revoke all on function public.birge_list_signal_devices(uuid) from public,anon;
 grant execute on function public.birge_list_signal_devices(uuid) to authenticated;
+
+
+-- Keep SECURITY DEFINER helpers outside the exposed PostgREST schema.
+alter function public.birge_claim_signal_prekey_bundle(uuid,uuid) set schema private;
+alter function public.birge_list_signal_devices(uuid) set schema private;
+create or replace function public.birge_claim_signal_prekey_bundle(p_target_user uuid,p_device_id uuid)
+returns jsonb language sql security invoker set search_path=public,private
+as $$ select private.birge_claim_signal_prekey_bundle(p_target_user,p_device_id); $$;
+create or replace function public.birge_list_signal_devices(p_target_user uuid)
+returns jsonb language sql security invoker set search_path=public,private
+as $$ select private.birge_list_signal_devices(p_target_user); $$;
+revoke all on function private.birge_claim_signal_prekey_bundle(uuid,uuid),private.birge_list_signal_devices(uuid) from public,anon;
+grant execute on function private.birge_claim_signal_prekey_bundle(uuid,uuid),private.birge_list_signal_devices(uuid) to authenticated;
+revoke all on function public.birge_claim_signal_prekey_bundle(uuid,uuid),public.birge_list_signal_devices(uuid) from public,anon;
+grant execute on function public.birge_claim_signal_prekey_bundle(uuid,uuid),public.birge_list_signal_devices(uuid) to authenticated;
