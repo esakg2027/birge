@@ -6,6 +6,13 @@ const { chromium } = require('playwright');
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
 
+  const clickKey = async label => {
+    const labels = await page.locator('#keys button').allTextContents();
+    const index = labels.findIndex(value => value.trim() === label);
+    if (index < 0) throw new Error('Calculator key missing: ' + label);
+    await page.locator('#keys button').nth(index).click();
+  };
+
   try {
     const response = await page.goto(process.env.BIRGE_URL || 'https://birge-private.onrender.com/', { waitUntil: 'domcontentloaded', timeout: 60000 });
     if (!response || response.status() >= 400) throw new Error('Live page did not return a successful HTTP response.');
@@ -13,18 +20,34 @@ const { chromium } = require('playwright');
     const keys = await page.locator('#keys button').allTextContents();
     if (keys.length !== 20) throw new Error('Calculator keypad should contain 20 keys; found ' + keys.length + '.');
 
-    for (const key of ['4', '+', '4', '=']) {
-      const labels = await page.locator('#keys button').allTextContents();
-      const index = labels.findIndex(label => label.trim() === key);
-      if (index < 0) throw new Error('Calculator key missing: ' + key);
-      await page.locator('#keys button').nth(index).click();
+    const layouts = [];
+    for (const width of [390, 768, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const dimensions = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
+      if (dimensions.document > dimensions.viewport + 1) throw new Error('Horizontal overflow at ' + width + 'px: ' + JSON.stringify(dimensions));
+      layouts.push(dimensions);
     }
-    const result = (await page.locator('#display').innerText()).trim();
+
+    // Ordinary calculator arithmetic must work without opening the private app.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await clickKey('2'); await clickKey('+'); await clickKey('3'); await clickKey('=');
+    let result = (await page.locator('#display').innerText()).trim();
+    if (result !== '5') throw new Error('Calculator 2 + 3 should equal 5; got ' + result + '.');
+    await clickKey('AC');
+
+    // The private gate must open only after the exact 4 + 4 = 8 sequence.
+    for (const key of ['4', '+', '4', '=']) await clickKey(key);
+    result = (await page.locator('#display').innerText()).trim();
     if (result !== '8') throw new Error('Calculator 4 + 4 should equal 8; got ' + result + '.');
     if (!(await page.locator('#gate').evaluate(el => el.classList.contains('hide')))) throw new Error('Secret gate did not open after 4 + 4 = 8.');
     if (!(await page.locator('#auth').isVisible())) throw new Error('Authentication screen did not open after calculator gate.');
 
     await page.waitForFunction(() => typeof window.birgeAuthSubmit === 'function' && typeof window.googleAuth === 'function', null, { timeout: 30000 });
+    const hiddenAppSections = ['#home', '#discover', '#chats', '#profile', '#settings', '#birgeCameraModal'];
+    for (const selector of hiddenAppSections) {
+      if (!(await page.locator(selector).count())) throw new Error('App section missing from document: ' + selector);
+    }
+
     await page.locator('#signupTab').click();
     if (!(await page.locator('#name').isVisible())) throw new Error('Registration name field did not appear.');
     if (!(await page.locator('#adult').isVisible())) throw new Error('18+ confirmation did not appear on registration.');
@@ -32,15 +55,32 @@ const { chromium } = require('playwright');
     if (await page.locator('#name').isVisible()) throw new Error('Registration name field remained visible on login.');
     if (await page.locator('#adult').isVisible()) throw new Error('18+ confirmation remained visible on login.');
 
-    const width = await page.evaluate(() => ({ viewport: window.innerWidth, document: document.documentElement.scrollWidth }));
-    if (width.document > width.viewport + 1) throw new Error('Mobile horizontal overflow: ' + JSON.stringify(width));
-
-    const requiredGlobals = ['birgeSaveProfile', 'birgeLogout', 'birgeSwipe', 'birgeCameraOpen', 'birgeCameraFlip', 'birgeCameraPhotoTake', 'birgeRecord', 'birgeProfileMediaUpload', 'birgeAvatarUpload'];
+    const requiredGlobals = [
+      'birgeSaveProfile', 'birgeLogout', 'birgeSwipe', 'birgeCameraOpen',
+      'birgeCameraFlip', 'birgeCameraPhotoTake', 'birgeRecord',
+      'birgeProfileMediaUpload', 'birgeAvatarUpload', 'birgeStartAgeVerification',
+      'birgeRefreshAgeStatus', 'birgeShareProfile', 'birgeChatBackground',
+      'birgeOpenMap', 'birgeSend', 'birgeUpload'
+    ];
     const missing = await page.evaluate(names => names.filter(name => typeof window[name] !== 'function'), requiredGlobals);
     if (missing.length) throw new Error('Expected app handlers are missing: ' + missing.join(', '));
+
+    // Messaging and attachments must remain disabled until the audited Signal protocol is deployed.
+    const safety = await page.locator('#birgeCryptoWarning').count();
+    if (safety !== 1) throw new Error('The E2EE safety warning is missing.');
     if (pageErrors.length) throw new Error('Uncaught browser exceptions: ' + pageErrors.join(' | '));
 
-    console.log(JSON.stringify({ status: 'PASS', httpStatus: response.status(), calculator: '4+4=8 and gate opens', auth: 'login/signup toggle', mobileViewport: width, appHandlersPresent: requiredGlobals.length, pageErrors: pageErrors.length }, null, 2));
+    console.log(JSON.stringify({
+      status: 'PASS',
+      httpStatus: response.status(),
+      calculator: '2+3=5 and 4+4=8',
+      privateGate: 'exact code opens auth',
+      authUi: 'login/signup and 18+ controls',
+      responsiveLayouts: layouts,
+      appHandlersPresent: requiredGlobals.length,
+      e2eeSafetyWarning: 'visible in app markup',
+      pageErrors: pageErrors.length
+    }, null, 2));
   } finally {
     await browser.close();
   }
