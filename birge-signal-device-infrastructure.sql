@@ -123,3 +123,37 @@ begin
 end; $$;
 revoke all on function public.birge_claim_signal_prekey_bundle(uuid,uuid) from public,anon;
 grant execute on function public.birge_claim_signal_prekey_bundle(uuid,uuid) to authenticated;
+
+
+-- Fail closed until the application has a reviewed Signal client.
+drop policy if exists bp_message_insert on public.birge_private_messages;
+create policy bp_message_insert on public.birge_private_messages for insert to authenticated
+with check (sender_id=(select auth.uid()) and private.birge_is_chat_member(chat_id)
+ and private.birge_is_age_verified((select auth.uid())) and is_encrypted=true
+ and encryption_version=2 and body like 'BIRGE2:%');
+drop policy if exists bp_message_update on public.birge_private_messages;
+create policy bp_message_update on public.birge_private_messages for update to authenticated
+using (sender_id=(select auth.uid()) and private.birge_is_chat_member(chat_id) and private.birge_is_age_verified((select auth.uid())))
+with check (sender_id=(select auth.uid()) and private.birge_is_chat_member(chat_id) and private.birge_is_age_verified((select auth.uid()))
+ and ((is_encrypted=true and encryption_version=2 and body like 'BIRGE2:%') or (body is null and deleted_at is not null)));
+drop policy if exists bp_attachment_insert on public.birge_private_attachments;
+revoke insert on public.birge_private_attachments from authenticated;
+drop policy if exists bp_storage_insert on storage.objects;
+
+create or replace function public.birge_list_signal_devices(p_target_user uuid)
+returns jsonb language plpgsql security definer set search_path=public,private as $$
+declare v_result jsonb;
+begin
+ if auth.uid() is null then raise exception 'not_authenticated'; end if;
+ if not private.birge_is_age_verified(auth.uid()) or not private.birge_is_age_verified(p_target_user) then raise exception 'age_verification_required'; end if;
+ if p_target_user=auth.uid() then raise exception 'invalid_recipient'; end if;
+ if exists(select 1 from public.birge_private_blocks b where
+   (b.blocker_id=auth.uid() and b.blocked_id=p_target_user) or (b.blocker_id=p_target_user and b.blocked_id=auth.uid())) then raise exception 'user_unavailable'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object('device_id',d.id,'device_label',d.device_label,
+   'registration_id',d.registration_id,'identity_key',d.identity_key,'last_seen_at',d.last_seen_at)
+   order by d.created_at), '[]'::jsonb)
+ into v_result from public.birge_private_devices d where d.user_id=p_target_user and d.status='active';
+ return v_result;
+end; $$;
+revoke all on function public.birge_list_signal_devices(uuid) from public,anon;
+grant execute on function public.birge_list_signal_devices(uuid) to authenticated;
