@@ -172,3 +172,59 @@ revoke all on function private.birge_claim_signal_prekey_bundle(uuid,uuid),priva
 grant execute on function private.birge_claim_signal_prekey_bundle(uuid,uuid),private.birge_list_signal_devices(uuid) to authenticated;
 revoke all on function public.birge_claim_signal_prekey_bundle(uuid,uuid),public.birge_list_signal_devices(uuid) from public,anon;
 grant execute on function public.birge_claim_signal_prekey_bundle(uuid,uuid),public.birge_list_signal_devices(uuid) to authenticated;
+
+
+-- Message delivery and read receipts. One row per recipient, created on
+-- message insertion and advanced only by the recipient through an RPC.
+create table if not exists public.birge_private_message_receipts (
+  message_id uuid not null references public.birge_private_messages(id) on delete cascade,
+  recipient_id uuid not null references auth.users(id) on delete cascade,
+  delivered_at timestamptz,
+  read_at timestamptz,
+  created_at timestamptz not null default now(),
+  primary key(message_id,recipient_id),
+  check (read_at is null or delivered_at is not null)
+);
+create index if not exists birge_private_receipts_recipient_idx
+ on public.birge_private_message_receipts(recipient_id,read_at,delivered_at);
+alter table public.birge_private_message_receipts enable row level security;
+revoke all on public.birge_private_message_receipts from anon,authenticated;
+grant select on public.birge_private_message_receipts to authenticated;
+drop policy if exists birge_receipts_participant_select on public.birge_private_message_receipts;
+create policy birge_receipts_participant_select on public.birge_private_message_receipts for select to authenticated using (
+ recipient_id=(select auth.uid()) or exists(select 1 from public.birge_private_messages m where m.id=message_id and m.sender_id=(select auth.uid()))
+);
+create or replace function private.birge_create_message_receipts()
+returns trigger language plpgsql security definer set search_path=public,private as $$
+begin
+ insert into public.birge_private_message_receipts(message_id,recipient_id)
+ select new.id,cm.user_id from public.birge_private_chat_members cm
+ where cm.chat_id=new.chat_id and cm.user_id<>new.sender_id
+ on conflict(message_id,recipient_id) do nothing;
+ return new;
+end; $$;
+revoke all on function private.birge_create_message_receipts() from public,anon,authenticated;
+drop trigger if exists birge_message_create_receipts on public.birge_private_messages;
+create trigger birge_message_create_receipts after insert on public.birge_private_messages for each row execute function private.birge_create_message_receipts();
+create or replace function private.birge_mark_chat_delivered(p_chat_id uuid,p_read boolean default false)
+returns integer language plpgsql security definer set search_path=public,private as $$
+declare v_count integer;
+begin
+ if auth.uid() is null then raise exception 'not_authenticated'; end if;
+ if not private.birge_is_age_verified(auth.uid()) then raise exception 'age_verification_required'; end if;
+ if not private.birge_is_chat_member(p_chat_id) then raise exception 'chat_unavailable'; end if;
+ update public.birge_private_message_receipts r set delivered_at=coalesce(r.delivered_at,now()),
+ read_at=case when p_read then coalesce(r.read_at,now()) else r.read_at end
+ from public.birge_private_messages m where r.message_id=m.id and m.chat_id=p_chat_id and r.recipient_id=auth.uid()
+ and (r.delivered_at is null or (p_read and r.read_at is null));
+ get diagnostics v_count=row_count; return v_count;
+end; $$;
+revoke all on function private.birge_mark_chat_delivered(uuid,boolean) from public,anon,authenticated;
+create or replace function public.birge_mark_chat_delivered(p_chat_id uuid,p_read boolean default false)
+returns integer language sql security invoker set search_path=public,private as $$ select private.birge_mark_chat_delivered(p_chat_id,p_read); $$;
+revoke all on function public.birge_mark_chat_delivered(uuid,boolean) from public,anon;
+grant execute on function public.birge_mark_chat_delivered(uuid,boolean) to authenticated;
+do $$ begin
+ if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='birge_private_message_receipts') then
+ alter publication supabase_realtime add table public.birge_private_message_receipts; end if;
+exception when undefined_object then null; end $$;
