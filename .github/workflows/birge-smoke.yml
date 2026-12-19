@@ -1,0 +1,35 @@
+name: BIRGE live smoke tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [private-chat]
+    paths:
+      - 'index.html'
+      - 'tests/**'
+      - '.github/workflows/birge-smoke.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: birge-live-smoke
+  cancel-in-progress: true
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install pinned browser test runner
+        run: npm install --no-save playwright@1.57.0
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Test published BIRGE
+        env:
+          BIRGE_URL: https://birge-private.onrender.com/
+        run: node tests/birge-smoke.cjs
