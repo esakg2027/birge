@@ -79,6 +79,17 @@ const { chromium } = require('playwright');
     if (await page.locator('#name').isVisible()) throw new Error('Registration name field remained visible on login.');
     if (await page.locator('#adult').isVisible()) throw new Error('18+ confirmation remained visible on login.');
 
+    // Navigation must remain available even while the account is awaiting age verification.
+    await page.evaluate(() => {
+      window.birgeAdultApproved = false;
+      for (const id of ['home', 'discover', 'chats', 'profile', 'settings']) {
+        page(id);
+        if (!document.getElementById(id).classList.contains('show')) throw new Error('Navigation blocked for ' + id);
+      }
+    });
+    if (!(await page.locator('#settings').evaluate(el => el.classList.contains('show')))) throw new Error('Settings section is not reachable.');
+    await page.evaluate(() => page('profile'));
+
     const requiredGlobals = [
       'birgeSaveProfile', 'birgeLogout', 'birgeSwipe', 'birgeCameraOpen',
       'birgeCameraFlip', 'birgeCameraPhotoTake', 'birgeRecord',
