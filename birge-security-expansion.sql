@@ -33,11 +33,11 @@ revoke insert,update,delete on public.birge_private_age_checks from authenticate
 grant select on public.birge_private_age_checks to authenticated;
 
 -- Only the trusted Sumsub webhook can set verification state.
-revoke update on public.birge_private_profiles from authenticated;
+revoke all on table public.birge_private_profiles from anon,authenticated;
+grant select on table public.birge_private_profiles to authenticated;
+grant insert (user_id,username,display_name) on public.birge_private_profiles to authenticated;
 grant update (display_name,bio,city,interests,avatar_path,updated_at,e2ee_public_key,e2ee_key_version)
   on public.birge_private_profiles to authenticated;
-revoke insert on public.birge_private_profiles from authenticated;
-grant insert (user_id,username,display_name) on public.birge_private_profiles to authenticated;
 
 -- Keep privileged helpers in a non-exposed schema.
 create schema if not exists private;
