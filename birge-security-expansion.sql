@@ -118,3 +118,19 @@ create policy bp_storage_select on storage.objects for select to authenticated
 drop policy if exists bp_avatar_select on storage.objects;
 create policy bp_avatar_select on storage.objects for select to authenticated
   using (bucket_id='birge-private' and exists(select 1 from public.birge_private_profiles p where p.avatar_path=objects.name and (p.user_id=(select auth.uid()) or p.age_verification_status='verified')));
+
+
+-- Avoid recursive RLS lookups when checking a user's verified-age state.
+create or replace function private.birge_is_age_verified(p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path=public
+as $$ select exists(select 1 from public.birge_private_profiles where user_id=p_user and age_verification_status='verified'); $$;
+grant execute on function private.birge_is_age_verified(uuid) to authenticated;
+
+drop policy if exists bp_profile_select on public.birge_private_profiles;
+create policy bp_profile_select on public.birge_private_profiles for select to authenticated
+using (user_id=(select auth.uid()) or (age_verification_status='verified' and private.birge_is_age_verified((select auth.uid()))));
+
+drop policy if exists bp_reaction_manage on public.birge_private_reactions;
+create policy bp_reaction_manage on public.birge_private_reactions for all to authenticated
+using (user_id=(select auth.uid()) and exists(select 1 from public.birge_private_messages m where m.id=birge_private_reactions.message_id and private.birge_is_chat_member(m.chat_id)) and private.birge_is_age_verified((select auth.uid())))
+with check (user_id=(select auth.uid()) and exists(select 1 from public.birge_private_messages m where m.id=birge_private_reactions.message_id and private.birge_is_chat_member(m.chat_id)) and private.birge_is_age_verified((select auth.uid())));
