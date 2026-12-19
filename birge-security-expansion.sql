@@ -37,8 +37,12 @@ on public.birge_private_profiles to authenticated;
 revoke insert on public.birge_private_profiles from authenticated;
 grant insert (user_id,username,display_name) on public.birge_private_profiles to authenticated;
 
-create or replace function public.birge_create_private_chat(p_other_user uuid, p_title text default null)
-returns uuid language plpgsql security definer set search_path=public as $$
+create schema if not exists private;
+create or replace function private.birge_is_chat_member(p_chat uuid,p_user uuid default auth.uid())
+returns boolean language sql stable security definer set search_path=public
+as $ select exists(select 1 from public.birge_private_chat_members where chat_id=p_chat and user_id=p_user); $;
+create or replace function private.birge_create_private_chat(p_other_user uuid, p_title text default null)
+returns uuid language plpgsql security definer set search_path=public as $
 declare v_chat uuid;
 begin
  if auth.uid() is null then raise exception 'not_authenticated'; end if;
@@ -55,6 +59,11 @@ begin
  insert into public.birge_private_chat_members(chat_id,user_id) values(v_chat,auth.uid()),(v_chat,p_other_user);
  return v_chat;
 end; $$;
+grant usage on schema private to authenticated;
+grant execute on function private.birge_is_chat_member(uuid,uuid), private.birge_create_private_chat(uuid,text) to authenticated;
+create or replace function public.birge_create_private_chat(p_other_user uuid,p_title text default null)
+returns uuid language sql security invoker set search_path=public
+as $ select private.birge_create_private_chat(p_other_user,p_title); $;
 revoke all on function public.birge_create_private_chat(uuid,text) from public,anon;
 grant execute on function public.birge_create_private_chat(uuid,text) to authenticated;
 
