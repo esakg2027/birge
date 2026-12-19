@@ -29,6 +29,7 @@ alter table public.birge_private_age_checks enable row level security;
 drop policy if exists bp_age_check_read_own on public.birge_private_age_checks;
 create policy bp_age_check_read_own on public.birge_private_age_checks
   for select to authenticated using (user_id=(select auth.uid()));
+drop policy if exists bp_age_check_insert_own on public.birge_private_age_checks;
 revoke insert,update,delete on public.birge_private_age_checks from authenticated;
 grant select on public.birge_private_age_checks to authenticated;
 
@@ -43,7 +44,8 @@ grant update (display_name,bio,city,interests,avatar_path,updated_at,e2ee_public
 create schema if not exists private;
 create or replace function private.birge_is_chat_member(p_chat uuid,p_user uuid default auth.uid())
 returns boolean language sql stable security definer set search_path=public
-as $$ select exists(select 1 from public.birge_private_chat_members where chat_id=p_chat and user_id=p_user); $$;
+as $ select exists(select 1 from public.birge_private_chat_members where chat_id=p_chat and user_id=p_user); $;
+drop function if exists public.birge_is_chat_member(uuid,uuid);
 
 create or replace function private.birge_create_private_chat(p_other_user uuid,p_title text default null)
 returns uuid language plpgsql security definer set search_path=public as $$
