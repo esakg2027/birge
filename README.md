@@ -56,7 +56,7 @@ The database stores only opaque encrypted backup/link payloads. The client must 
 
 ## Delivery and read receipts
 
-The database now creates one receipt row per recipient when a message is inserted. Recipients advance their own receipt through the authenticated `birge_mark_chat_delivered` RPC. The sender can read receipt timestamps for their own messages; other users cannot enumerate receipts. The receipt table is included in Supabase Realtime.
+The database now creates one receipt row per recipient when a message is inserted. Recipients advance their own receipt through the authenticated `birge_mark_chat_delivered` RPC. The sender can read receipt timestamps for their own messages; other users cannot enumerate receipts. The authenticated client can invoke the guarded helper only through its public RPC wrapper; the implementation remains in the non-exposed private schema. The receipt table is included in Supabase Realtime.
 
 The UI renders:
 - Animated clock while no server receipt exists.
