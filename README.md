@@ -17,8 +17,8 @@ To fail closed, the current web UI blocks new message and attachment sends and t
 The database now has:
 - Per-device identity key and registration ID records.
 - Signed prekey, Kyber/ML-KEM prekey, and one-time prekey tables.
-- An authenticated, age-gated, block-aware public device directory RPC.
-- An authenticated, age-gated prekey bundle claim RPC that atomically consumes one-time prekeys.
+- Authenticated, age-gated, block-aware public device directory and prekey-claim RPCs, with SECURITY DEFINER implementations hidden in the non-exposed `private` schema.
+- Atomic one-time prekey consumption.
 - Ciphertext-only backup envelope storage with Argon2id metadata.
 - Short-lived encrypted device-link request storage.
 - RLS and no anonymous access for these tables.
