@@ -52,3 +52,20 @@ The database stores only opaque encrypted backup/link payloads. The client must 
 - Web browsers cannot reliably prevent screenshots or external camera capture.
 - No independent security audit has been performed.
 - Do not use BIRGE for high-risk or sensitive communications until the Signal client is integrated, tested, and audited.
+
+
+## Delivery and read receipts
+
+The database now creates one receipt row per recipient when a message is inserted. Recipients advance their own receipt through the authenticated `birge_mark_chat_delivered` RPC. The sender can read receipt timestamps for their own messages; other users cannot enumerate receipts. The receipt table is included in Supabase Realtime.
+
+The UI renders:
+- Animated clock while no server receipt exists.
+- Single check for sent, not yet delivered.
+- Two muted checks after delivery.
+- Two green checks after the recipient opens the chat and the server records it as read.
+
+For group conversations, the sender sees the aggregate state only when every recipient has reached that state.
+
+## Camera capture status
+
+The responsive camera modal supports browser camera permission, front/rear camera selection, still-photo capture, and press-and-hold video recording with local preview. Capture data remains in browser memory and is not uploaded or persisted by this UI. Media sending remains blocked until the reviewed Signal encryption client can encrypt attachment bytes and metadata end-to-end. Browser camera availability requires HTTPS and user permission.
