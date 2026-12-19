@@ -228,3 +228,6 @@ do $$ begin
  if not exists(select 1 from pg_publication_tables where pubname='supabase_realtime' and schemaname='public' and tablename='birge_private_message_receipts') then
  alter publication supabase_realtime add table public.birge_private_message_receipts; end if;
 exception when undefined_object then null; end $$;
+
+-- Authenticated clients call only the guarded private helper through the public RPC wrapper.
+grant execute on function private.birge_mark_chat_delivered(uuid,boolean) to authenticated;
