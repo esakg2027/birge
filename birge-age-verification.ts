@@ -2,7 +2,7 @@ import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.1";
 
 const cors = {
   "Access-Control-Allow-Origin": "https://birge-private.onrender.com",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-payload-digest, x-payload-digest-alg",
+  "Access-Control-Allow-Headers": "authorization, apikey, content-type, x-client-info, x-payload-digest, x-payload-digest-alg",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Vary": "Origin",
 };
