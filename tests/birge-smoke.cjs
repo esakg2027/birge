@@ -42,6 +42,30 @@ const { chromium } = require('playwright');
     if (!(await page.locator('#gate').evaluate(el => el.classList.contains('hide')))) throw new Error('Secret gate did not open after 4 + 4 = 8.');
     if (!(await page.locator('#auth').isVisible())) throw new Error('Authentication screen did not open after calculator gate.');
 
+
+    // Newly repaired controls: theme state, visible feedback, safe send gating, map fallback, camera modal.
+    await page.evaluate(() => window.setTheme?.('love'));
+    if (!(await page.locator('body').evaluate(el => el.classList.contains('theme-love')))) throw new Error('Love theme did not activate.');
+    await page.evaluate(() => window.setTheme?.('dark'));
+    const safeComposer = await page.evaluate(() => ({
+      sendDisabled: document.querySelector('.composer .btn[aria-label="Отправить"]')?.disabled ?? false,
+      attachmentDisabled: document.querySelector('#file')?.disabled ?? false,
+      draftPlaceholder: document.querySelector('#message')?.placeholder || ''
+    }));
+    if (!safeComposer.sendDisabled || !safeComposer.attachmentDisabled || !safeComposer.draftPlaceholder.includes('Signal')) {
+      throw new Error('Unsafe message/attachment controls are not clearly gated: ' + JSON.stringify(safeComposer));
+    }
+    await page.evaluate(() => window.birgeSend?.());
+    if (!(await page.locator('#birgeToast').isVisible())) throw new Error('User feedback toast did not appear.');
+    await page.evaluate(() => window.birgeOpenMap?.());
+    await page.locator('#birgeMapModal iframe[title="Карта местоположения"]').waitFor({ state: 'visible', timeout: 12000 });
+    if (!(await page.locator('#birgeMapModal a').filter({ hasText: 'Google Satellite' }).count())) throw new Error('Google Satellite map link missing.');
+    if (!(await page.locator('#birgeMapModal a').filter({ hasText: 'Открыть в 2GIS' }).count())) throw new Error('2GIS map link missing.');
+    await page.locator('#birgeMapModal [data-map-close]').click();
+    await page.evaluate(() => window.birgeCameraOpen?.('environment'));
+    if (!(await page.locator('#birgeCameraModal').isVisible())) throw new Error('Camera modal did not open.');
+    await page.evaluate(() => window.birgeCameraClose?.());
+
     await page.waitForFunction(() => typeof window.birgeAuthSubmit === 'function' && typeof window.googleAuth === 'function', null, { timeout: 30000 });
     const hiddenAppSections = ['#home', '#discover', '#chats', '#profile', '#settings', '#birgeCameraModal'];
     for (const selector of hiddenAppSections) {
