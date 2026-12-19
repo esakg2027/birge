@@ -64,6 +64,7 @@ create policy birge_profile_media_storage_read on storage.objects for select to 
 drop policy if exists birge_profile_media_storage_insert on storage.objects;
 create policy birge_profile_media_storage_insert on storage.objects for insert to authenticated with check (
  bucket_id='birge-private' and (storage.foldername(name))[1]=auth.uid()::text
+ and exists(select 1 from public.birge_private_profiles p where p.user_id=auth.uid() and p.age_verification_status='verified')
 );
 drop policy if exists birge_profile_media_storage_delete on storage.objects;
 create policy birge_profile_media_storage_delete on storage.objects for delete to authenticated using (
