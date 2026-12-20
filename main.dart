@@ -2681,8 +2681,8 @@ class _BirgeHomeState extends State<BirgeHome> with SingleTickerProviderStateMix
       },
     );
     live = null;
+    await Db.unlisten(channel); // сначала отписка: иначе realtime-колбэк может тронуть уже удалённый ScrollController
     scroll.dispose();
-    await Db.unlisten(channel);
     _loadChats();
   }
 

@@ -1,0 +1,8 @@
+{
+  "private": true,
+  "scripts": {
+    "bundle": "echo \"export * from '@supabase/supabase-js';\" > entry.js && esbuild entry.js --bundle --format=esm --outfile=supabase.mjs",
+    "test": "BASE=${BASE:-http://localhost:8099/} node regression.cjs"
+  },
+  "devDependencies": { "@supabase/supabase-js": "2.49.1", "esbuild": "^0.25.0", "playwright": "1.57.0" }
+}

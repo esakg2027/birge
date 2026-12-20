@@ -31,13 +31,20 @@ class Db {
 
   /// Катталуу: сервер функциясы аккаунтту түзөт, анан кирип алабыз.
   static Future<void> signUp({required String name, required String phone, required String city, required String password}) async {
-    final res = await c.functions.invoke('signup', body: {'name': name, 'phone': phone, 'city': city, 'password': password});
-    final data = res.data;
-    if (res.status != 200 || (data is Map && data['error'] != null)) {
-      final code = data is Map ? '${data['error']}' : 'failed';
-      throw DbError(code == 'exists' ? 'Бул номер менен аккаунт бар' : 'Катталуу ишке ашкан жок, кайра аракет кылыңыз');
+    try {
+      final res = await c.functions.invoke('signup', body: {'name': name, 'phone': phone, 'city': city, 'password': password});
+      final data = res.data;
+      if (res.status != 200 || (data is Map && data['error'] != null)) throw _signUpError(data);
+    } on FunctionException catch (e) {
+      // supabase_flutter 2.x бросает исключение на любой не-2xx ответ — иначе «номер уже есть» не показывалось.
+      throw _signUpError(e.details);
     }
     await signIn(phone, password);
+  }
+
+  static DbError _signUpError(dynamic data) {
+    final code = data is Map ? '${data['error']}' : 'failed';
+    return DbError(code == 'exists' ? 'Бул номер менен аккаунт бар' : 'Катталуу ишке ашкан жок, кайра аракет кылыңыз');
   }
 
   static Future<void> signIn(String phone, String password) async {
